@@ -60,6 +60,9 @@
       try {
         if (!fs.existsSync(CONFIG_PATH)) return speedCore.sanitizeConfig(speedCore.DEFAULT_CONFIG);
         const parsed = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+        if (parsed && !parsed.skin && fs.existsSync(CUSTOM_GIF_PATH)) {
+          parsed.skin = 'custom';
+        }
         return speedCore.sanitizeConfig(parsed, speedCore.DEFAULT_CONFIG);
       } catch {
         return speedCore.sanitizeConfig(speedCore.DEFAULT_CONFIG);
@@ -68,21 +71,42 @@
 
     function saveConfigPatch(patch) {
       const cur = readConfig();
-      const next = speedCore.sanitizeConfig(patch, cur);
+      const merged = { ...patch };
+      if (merged.skin && merged.skin !== 'custom' && merged.skin !== cur.skin) {
+        const skinDef = speedCore.getBuiltinSkin(merged.skin);
+        merged.skin = skinDef.id;
+        merged.gifName = skinDef.displayName;
+        merged.gifVersion = Math.max(Date.now(), (cur.gifVersion || 0) + 1);
+      }
+      const next = speedCore.sanitizeConfig(merged, cur);
       atomicWrite(CONFIG_PATH, JSON.stringify(next, null, 2) + '\n');
       lsTelemetry.clearTelemetryCache();
       return next;
     }
 
     function getGifMeta(cfg) {
-      const isCustom = fs.existsSync(CUSTOM_GIF_PATH);
-      const fp = isCustom ? CUSTOM_GIF_PATH : DEFAULT_GIF_PATH;
+      if (cfg.skin === 'custom' && fs.existsSync(CUSTOM_GIF_PATH)) {
+        let size = 0;
+        try { size = fs.statSync(CUSTOM_GIF_PATH).size; } catch {}
+        return {
+          filePath: CUSTOM_GIF_PATH,
+          skin: 'custom',
+          isCustom: true,
+          name: speedCore.sanitizeGifName(cfg.gifName, 'custom.gif'),
+          version: cfg.gifVersion || 1,
+          size,
+        };
+      }
+      const skinDef = speedCore.getBuiltinSkin(cfg.skin === 'custom' ? 'gemini' : cfg.skin);
+      const skinPath = path.join(PLUGIN_DIR, skinDef.file);
+      const filePath = fs.existsSync(skinPath) ? skinPath : DEFAULT_GIF_PATH;
       let size = 0;
-      try { size = fs.statSync(fp).size; } catch {}
+      try { size = fs.statSync(filePath).size; } catch {}
       return {
-        filePath: fp,
-        isCustom,
-        name: isCustom ? speedCore.sanitizeGifName(cfg.gifName, 'custom.gif') : 'IMG_1430.GIF',
+        filePath,
+        skin: skinDef.id,
+        isCustom: false,
+        name: skinDef.displayName,
         version: cfg.gifVersion || 1,
         size,
       };
@@ -107,7 +131,9 @@
         telemetry,
         targetSpeed,
         upstream,
+        skins: speedCore.BUILTIN_SKINS.map(({ id, label, displayName }) => ({ id, label, displayName })),
         gif: {
+          skin: gifMeta.skin,
           name: gifMeta.name,
           isCustom: gifMeta.isCustom,
           version: gifMeta.version,
@@ -133,6 +159,7 @@
       const buf = fs.readFileSync(meta.filePath);
       return {
         ok: true,
+        skin: meta.skin,
         name: meta.name,
         isCustom: meta.isCustom,
         version: meta.version,
@@ -155,11 +182,11 @@
       const gifName = speedCore.sanitizeGifName(payload.name || 'custom.gif', 'custom.gif');
       const nextVersion = Math.max(Date.now(), (cur.gifVersion || 0) + 1);
       atomicWrite(CUSTOM_GIF_PATH, buf);
-      const saved = saveConfigPatch({ gifName, gifVersion: nextVersion });
+      const saved = saveConfigPatch({ skin: 'custom', gifName, gifVersion: nextVersion });
       const meta = getGifMeta(saved);
       return {
         ok: true,
-        gif: { name: meta.name, isCustom: true, version: meta.version, size: meta.size },
+        gif: { skin: 'custom', name: meta.name, isCustom: true, version: meta.version, size: meta.size },
         config: saved,
       };
     });
@@ -170,11 +197,11 @@
       }
       const cur = readConfig();
       const nextVersion = Math.max(Date.now(), (cur.gifVersion || 0) + 1);
-      const saved = saveConfigPatch({ gifName: 'IMG_1430.GIF', gifVersion: nextVersion });
+      const saved = saveConfigPatch({ skin: 'gemini', gifName: 'IMG_1430.GIF', gifVersion: nextVersion });
       const meta = getGifMeta(saved);
       return {
         ok: true,
-        gif: { name: meta.name, isCustom: false, version: meta.version, size: meta.size },
+        gif: { skin: meta.skin, name: meta.name, isCustom: false, version: meta.version, size: meta.size },
         config: saved,
       };
     });

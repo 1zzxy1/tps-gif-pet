@@ -62,8 +62,18 @@
     panel: 'tps-gif-pet-panel',
   };
 
+  const BUILTIN_SKINS = [
+    { id: 'gemini', label: 'Gemini 猫娘', short: 'Gemini', displayName: 'IMG_1430.GIF' },
+    { id: 'deepseek', label: 'DeepSeek 鲸鱼娘', short: 'DS', displayName: 'deepseek_tailwag.gif' },
+    { id: 'gpt', label: 'GPT 龙娘', short: 'GPT', displayName: 'gpt_tailwag.gif' },
+    { id: 'glm', label: 'GLM 狐娘', short: 'GLM', displayName: 'glm_tailwag.gif' },
+    { id: 'all4', label: '四人同步', short: '四人', displayName: 'all4_ai_girls_sync.gif' },
+  ];
+  const VALID_SKINS = new Set([...BUILTIN_SKINS.map((s) => s.id), 'custom']);
+
   const DEFAULT_CFG = {
     enabled: true,
+    skin: 'gemini',
     side: 'right',
     gapPx: 0,
     offsetYPx: 0,
@@ -120,6 +130,7 @@
     const tpsCeiling = Math.max(tpsFloor + 1, Math.round(clamp(src.tpsCeiling ?? b.tpsCeiling, 40, 1000, DEFAULT_CFG.tpsCeiling)));
     return {
       enabled: typeof src.enabled === 'boolean' ? src.enabled : Boolean(b.enabled),
+      skin: VALID_SKINS.has(src.skin) ? src.skin : (VALID_SKINS.has(b.skin) ? b.skin : DEFAULT_CFG.skin),
       side: src.side === 'left' || src.side === 'right' ? src.side : b.side,
       gapPx: Math.round(clamp(src.gapPx ?? b.gapPx, -40, 120, DEFAULT_CFG.gapPx)),
       offsetYPx: Math.round(clamp(src.offsetYPx ?? b.offsetYPx, -200, 400, DEFAULT_CFG.offsetYPx)),
@@ -484,6 +495,7 @@
   let simTps = 140;
   let bridgeOnline = false;
   let lastLoadedGifVersion = null;
+  let lastLoadedSkin = null;
   let gifLoading = false;
   let decodedGif = null;
 
@@ -1514,6 +1526,7 @@
       if (disposed) return;
       decodedGif = nextDecoded;
       lastLoadedGifVersion = version || 1;
+      lastLoadedSkin = cfg.skin || 'gemini';
       lastFrameIdx = -1;
       lastDrawnKey = '';
       cycleMs = 0;
@@ -1589,6 +1602,7 @@
         const nextCfg = sanitizeCfg(data.config, cfg);
         const layoutChanged =
           nextCfg.side !== cfg.side ||
+          nextCfg.skin !== cfg.skin ||
           nextCfg.gapPx !== cfg.gapPx ||
           nextCfg.offsetYPx !== cfg.offsetYPx ||
           nextCfg.sizePx !== cfg.sizePx ||
@@ -1607,7 +1621,7 @@
       }
       if (data.upstream) upstream = data.upstream;
       if (data.telemetry) telemetry = data.telemetry;
-      if (data.gif && data.gif.version !== lastLoadedGifVersion) {
+      if (data.gif && (data.gif.version !== lastLoadedGifVersion || (data.gif.skin && data.gif.skin !== lastLoadedSkin))) {
         void loadGifFromBridge(data.gif.version);
       } else if (!decodedGif && !gifLoading) {
         void loadGifFromBridge(data.gif ? data.gif.version : 1);
@@ -1651,7 +1665,24 @@
       return d;
     };
 
+    const skinRow = document.createElement('div');
+    skinRow.className = 'tgp-row-btns';
+    BUILTIN_SKINS.forEach((sk) => {
+      const chip = document.createElement('button');
+      chip.className = `tgp-chip${cfg.skin === sk.id ? ' active' : ''}`;
+      chip.title = sk.label;
+      chip.textContent = sk.short;
+      chip.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeMenu();
+        void saveConfigPatch({ skin: sk.id, gifName: sk.displayName, gifVersion: Math.max(Date.now(), (cfg.gifVersion || 0) + 1) });
+      });
+      skinRow.appendChild(chip);
+    });
+
     menuEl.append(
+      skinRow,
+      mkSep(),
       mkItem('吸附在对话右侧', cfg.side === 'right', () => saveConfigPatch({ side: 'right' })),
       mkItem('吸附在对话左侧', cfg.side === 'left', () => saveConfigPatch({ side: 'left' })),
       mkSep(),
@@ -1721,6 +1752,13 @@
           <input type="checkbox" id="tgp-sim-on" ${simEnabled ? 'checked' : ''} />
           <input type="range" id="tgp-sim-rng" min="0" max="400" step="5" value="${simTps}" />
         </div>
+      </div>
+      <div class="tgp-field">
+        <div class="tgp-label"><span>角色皮肤</span><span id="tgp-skin-cur">${cfg.skin === 'custom' ? '自定义 GIF' : (BUILTIN_SKINS.find((s) => s.id === cfg.skin)?.label || 'Gemini 猫娘')}</span></div>
+        <select id="tgp-skin">
+          ${BUILTIN_SKINS.map((s) => `<option value="${s.id}" ${cfg.skin === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
+          ${cfg.skin === 'custom' ? '<option value="custom" selected>自定义 GIF</option>' : ''}
+        </select>
       </div>
       <div class="tgp-grid2">
         <div class="tgp-field">
@@ -1828,6 +1866,14 @@
       recomputeSpeed();
       updatePanelLiveReadout();
     });
+    bind('#tgp-skin', 'change', (e) => {
+      const val = e.target.value;
+      if (val === 'custom') return;
+      const sk = BUILTIN_SKINS.find((s) => s.id === val) || BUILTIN_SKINS[0];
+      const lbl = panelEl.querySelector('#tgp-skin-cur');
+      if (lbl) lbl.textContent = sk.label;
+      void saveConfigPatch({ skin: sk.id, gifName: sk.displayName, gifVersion: Math.max(Date.now(), (cfg.gifVersion || 0) + 1) });
+    });
     bind('#tgp-side', 'change', (e) => saveConfigPatch({ side: e.target.value }));
     bind('#tgp-idle', 'change', (e) => saveConfigPatch({ idleMode: e.target.value }));
     bind('#tgp-curve', 'change', (e) => saveConfigPatch({ curve: e.target.value }));
@@ -1902,6 +1948,7 @@
             out = await res.json();
           }
           if (out && out.ok && out.gif) {
+            cfg.skin = 'custom';
             cfg.gifName = out.gif.name;
             cfg.gifVersion = out.gif.version;
             await loadGifFromBridge(out.gif.version);
@@ -1925,10 +1972,11 @@
           out = await res.json();
         }
         if (out && out.ok && out.gif) {
+          cfg.skin = out.gif.skin || 'gemini';
           cfg.gifName = out.gif.name;
           cfg.gifVersion = out.gif.version;
           await loadGifFromBridge(out.gif.version);
-          showToast('已恢复默认 GIF');
+          showToast('已恢复默认 Gemini 猫娘');
         }
       } catch (_) {
         showToast('恢复失败');

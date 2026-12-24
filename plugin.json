@@ -1,8 +1,8 @@
 {
   "name": "tps-gif-pet",
   "displayName": "TPS 变速 GIF 挂件",
-  "version": "2.0.0",
-  "description": "完全独立的 Antigravity 对话输入框侧面透明变速 GIF 挂件：直接对接本地 LanguageServer 精准计算 tok/s（零依赖其他插件，独立 Electron IPC 与 ASAR 补丁挂载，兼容 neko-cockpit / custom_theme 共存），支持空闲最低速、待机连击加速旋转、自定义气泡台词与自定义 GIF。",
+  "version": "2.1.0",
+  "description": "完全独立的 Antigravity 对话输入框侧面透明变速 GIF 挂件：内置 Gemini 猫娘、DeepSeek 鲸鱼娘、GPT 龙娘、GLM 狐娘与四人同步 5 套皮肤一键切换；直连本地 LanguageServer 精准计算 tok/s（零依赖其他插件，独立 Electron IPC 与 ASAR 补丁挂载），支持空闲最低速、左侧自动镜像、待机连击加速旋转、自定义气泡台词与自定义 GIF。",
   "logo": "assets/logo.png",
   "suggestedPrompts": [
     "打开 TPS 变速 GIF 控制台，调整加速曲线与气泡台词",

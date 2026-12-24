@@ -22,7 +22,7 @@
 - **玩法与彩蛋**
   - 空闲默认按**最低速度播放**（`idleMode: "min"`，`0.5×`），工作时按 `sqrt` / `linear` / `log` / `quad` 曲线随 `tok/s` 平滑加速；
   - **待机连续点击 2 次及以上**会叠加播放加速并加速旋转，弹出漫画气泡对话框（默认 **`干嘛。。。`**），停手后自动减速回正；
-  - 支持在设置面板与 Sidecar 控制台中**自定义气泡台词（每行一条，连击轮换）**、开关旋转、上传自定义 GIF（最大 12 MiB）并一键恢复默认。
+  - 支持在设置面板与 Sidecar 控制台中**内置 5 套皮肤一键切换（Gemini 猫娘 / DeepSeek 鲸鱼娘 / GPT 龙娘 / GLM 狐娘 / 四人同步）**、**自定义气泡台词（每行一条，连击轮换）**、开关旋转、上传自定义 GIF（最大 12 MiB）并一键恢复默认。
 
 ## 环境要求
 
@@ -68,8 +68,9 @@ tps-gif-pet/
 ├── 双击安装挂件补丁.bat         # Windows 一键安装入口
 ├── 双击卸载挂件补丁.bat         # Windows 一键卸载入口
 ├── assets/
-│   ├── default.gif             # 默认透明背景 GIF
-│   └── logo.png                # 插件图标
+│   ├── default.gif             # 默认 Gemini 猫娘 GIF
+│   ├── logo.png                # 插件图标
+│   └── skins/                  # 内置皮肤（deepseek / gpt / glm / all4）
 ├── src/
 │   ├── asar_patcher.js         # 零依赖 ASAR 读写与完整性校验器
 │   ├── speed_core.js           # 共享调速曲线 / 配置 / 台词清洗核心

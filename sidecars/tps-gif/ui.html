@@ -190,6 +190,27 @@
     color: #fff;
     border-color: transparent;
   }
+  .skin-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+  }
+  .skin-chip {
+    flex: 1 1 auto;
+    padding: 5px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    background: var(--soft);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .skin-chip.active {
+    background: linear-gradient(135deg, #7c3aed, #db2777);
+    color: #fff;
+    border-color: transparent;
+  }
   .drop {
     margin-top: 8px;
     border: 1.5px dashed var(--border);
@@ -232,6 +253,13 @@
     <div class="stage">
       <div class="preview-bubble" id="previewBubble">干嘛。。。</div>
       <canvas id="previewCanvas" width="180" height="180" title="待机时连续点击试试！"></canvas>
+    </div>
+    <div class="skin-bar" id="skinBar">
+      <button type="button" class="skin-chip active" data-skin="gemini">Gemini 猫娘</button>
+      <button type="button" class="skin-chip" data-skin="deepseek">DeepSeek 鲸鱼娘</button>
+      <button type="button" class="skin-chip" data-skin="gpt">GPT 龙娘</button>
+      <button type="button" class="skin-chip" data-skin="glm">GLM 狐娘</button>
+      <button type="button" class="skin-chip" data-skin="all4">四人同步</button>
     </div>
     <div class="metrics">
       <div class="metric"><div class="k">实时 TPS</div><div class="v" id="valTps">0.0</div></div>
@@ -408,6 +436,7 @@
 
   let cfg = {
     enabled: true,
+    skin: 'gemini',
     side: 'right',
     gapPx: 0,
     offsetYPx: 0,
@@ -441,6 +470,7 @@
   let lastRafTs = 0;
   let decodedGif = null;
   let loadedGifVersion = null;
+  let loadedSkin = null;
   let editingTimer = 0;
   let toastTimer = 0;
   let bubbleTimer = 0;
@@ -632,6 +662,7 @@
       const buf = await res.arrayBuffer();
       decodedGif = await decodeGif(buf);
       loadedGifVersion = version || 1;
+      loadedSkin = cfg.skin || 'gemini';
       lastFrameIdx = -1;
       cycleMs = 0;
     } catch (_) {}
@@ -769,6 +800,9 @@
     if (document.activeElement !== $('pokeText')) {
       $('pokeText').value = cfg.pokeText || '干嘛。。。';
     }
+    document.querySelectorAll('#skinBar .skin-chip').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.skin === cfg.skin);
+    });
   }
 
   function updateReadout(upstream) {
@@ -815,11 +849,16 @@
           body: JSON.stringify(patch),
         });
         const data = await res.json();
-        if (data && data.config) {
-          cfg = data.config;
-          syncFormFromConfig();
-          updateReadout();
-        }
+          if (data && data.config) {
+            const prevSkin = cfg.skin;
+            const prevVer = cfg.gifVersion;
+            cfg = data.config;
+            syncFormFromConfig();
+            updateReadout();
+            if (cfg.skin !== prevSkin || cfg.gifVersion !== prevVer) {
+              void loadGif(cfg.gifVersion);
+            }
+          }
       } catch (_) {}
     }, 60);
   }
@@ -834,6 +873,29 @@
     });
     ['enabled', 'showBadge', 'autoFlipLeft', 'flipX', 'pokeSpinEnabled'].forEach((k) => {
       $(k).addEventListener('change', (e) => patchConfig({ [k]: e.target.checked }));
+    });
+    document.querySelectorAll('#skinBar .skin-chip').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const skinId = btn.dataset.skin;
+        cfg.skin = skinId;
+        syncFormFromConfig();
+        try {
+          const res = await fetch('/api/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ skin: skinId }),
+          });
+          const data = await res.json();
+          if (data && data.config) {
+            cfg = data.config;
+            syncFormFromConfig();
+            await loadGif(cfg.gifVersion);
+            showToast('已切换皮肤：' + btn.textContent);
+          }
+        } catch (err) {
+          showToast('切换失败：' + err.message);
+        }
+      });
     });
     $('btnSavePoke').addEventListener('click', () => {
       const txt = $('pokeText').value;
@@ -880,8 +942,10 @@
           });
           const data = await res.json();
           if (data && data.ok && data.gif) {
+            cfg.skin = 'custom';
             cfg.gifName = data.gif.name;
             cfg.gifVersion = data.gif.version;
+            syncFormFromConfig();
             $('gifInfo').textContent = data.gif.name;
             await loadGif(data.gif.version);
             showToast('已更换 GIF：' + data.gif.name);
@@ -911,11 +975,13 @@
         const res = await fetch('/api/reset-gif', { method: 'POST' });
         const data = await res.json();
         if (data && data.ok && data.gif) {
+          cfg.skin = data.gif.skin || 'gemini';
           cfg.gifName = data.gif.name;
           cfg.gifVersion = data.gif.version;
+          syncFormFromConfig();
           $('gifInfo').textContent = data.gif.name;
           await loadGif(data.gif.version);
-          showToast('已恢复默认 IMG_1430.GIF');
+          showToast('已恢复默认 Gemini 猫娘');
         }
       } catch (err) {
         showToast('恢复失败：' + err.message);
@@ -935,8 +1001,10 @@
       }
       if (data.telemetry) telemetry = data.telemetry;
       if (data.gif) {
-        $('gifInfo').textContent = data.gif.name + (data.gif.isCustom ? '（自定义）' : '（默认）');
-        if (data.gif.version !== loadedGifVersion) await loadGif(data.gif.version);
+        $('gifInfo').textContent = data.gif.name + (data.gif.isCustom ? '（自定义）' : '（内置）');
+        if (data.gif.version !== loadedGifVersion || (data.gif.skin && data.gif.skin !== loadedSkin)) {
+          await loadGif(data.gif.version);
+        }
       }
       updateReadout(data.upstream);
     } catch (_) {}

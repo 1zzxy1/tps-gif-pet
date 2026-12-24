@@ -1,7 +1,16 @@
 'use strict';
 
+const BUILTIN_SKINS = Object.freeze([
+  Object.freeze({ id: 'gemini', label: 'Gemini 猫娘', file: 'assets/default.gif', displayName: 'IMG_1430.GIF' }),
+  Object.freeze({ id: 'deepseek', label: 'DeepSeek 鲸鱼娘', file: 'assets/skins/deepseek.gif', displayName: 'deepseek_tailwag.gif' }),
+  Object.freeze({ id: 'gpt', label: 'GPT 龙娘', file: 'assets/skins/gpt.gif', displayName: 'gpt_tailwag.gif' }),
+  Object.freeze({ id: 'glm', label: 'GLM 狐娘', file: 'assets/skins/glm.gif', displayName: 'glm_tailwag.gif' }),
+  Object.freeze({ id: 'all4', label: '四人同步', file: 'assets/skins/all4.gif', displayName: 'all4_ai_girls_sync.gif' }),
+]);
+
 const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
+  skin: 'gemini',
   side: 'right',
   gapPx: 0,
   offsetYPx: 0,
@@ -31,6 +40,11 @@ const VALID_IDLE_MODES = new Set(['min', 'slow', 'pause', 'normal']);
 const VALID_CURVES = new Set(['sqrt', 'linear', 'log', 'quad']);
 const VALID_SOURCES = new Set(['builtin', 'auto', 'neko', 'pulse']);
 const VALID_SCOPES = new Set(['auto', 'active', 'any-working']);
+const VALID_SKINS = new Set([...BUILTIN_SKINS.map((s) => s.id), 'custom']);
+
+function getBuiltinSkin(id) {
+  return BUILTIN_SKINS.find((s) => s.id === id) || BUILTIN_SKINS[0];
+}
 
 function clamp(value, min, max, fallback) {
   const num = Number(value);
@@ -81,12 +95,14 @@ function sanitizeConfig(input = {}, base = DEFAULT_CONFIG) {
   const curve = VALID_CURVES.has(src.curve) ? src.curve : (VALID_CURVES.has(b.curve) ? b.curve : DEFAULT_CONFIG.curve);
   const source = VALID_SOURCES.has(src.source) ? src.source : (VALID_SOURCES.has(b.source) ? b.source : DEFAULT_CONFIG.source);
   const scope = VALID_SCOPES.has(src.scope) ? src.scope : (VALID_SCOPES.has(b.scope) ? b.scope : DEFAULT_CONFIG.scope);
+  const skin = VALID_SKINS.has(src.skin) ? src.skin : (VALID_SKINS.has(b.skin) ? b.skin : DEFAULT_CONFIG.skin);
 
   const gifVersionRaw = Number(src.gifVersion ?? b.gifVersion);
   const gifVersion = Number.isFinite(gifVersionRaw) && gifVersionRaw >= 1 ? Math.floor(gifVersionRaw) : DEFAULT_CONFIG.gifVersion;
 
   return {
     enabled: typeof src.enabled === 'boolean' ? src.enabled : Boolean(b.enabled),
+    skin,
     side,
     gapPx: Math.round(clamp(src.gapPx ?? b.gapPx, -40, 120, DEFAULT_CONFIG.gapPx)),
     offsetYPx: Math.round(clamp(src.offsetYPx ?? b.offsetYPx, -200, 400, DEFAULT_CONFIG.offsetYPx)),
@@ -151,9 +167,11 @@ function computeTargetSpeed(config, telemetry) {
 }
 
 module.exports = {
+  BUILTIN_SKINS,
   DEFAULT_CONFIG,
   clamp,
   round2,
+  getBuiltinSkin,
   sanitizePokeText,
   sanitizeGifName,
   sanitizeConfig,

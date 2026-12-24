@@ -11,7 +11,9 @@ const __dirname = path.dirname(__filename);
 const PLUGIN_ROOT = path.resolve(__dirname, '..', '..');
 
 const {
+  BUILTIN_SKINS,
   DEFAULT_CONFIG,
+  getBuiltinSkin,
   sanitizeConfig,
   sanitizeGifName,
   computeTargetSpeed,
@@ -90,6 +92,9 @@ function loadConfig() {
   try {
     if (!fs.existsSync(CONFIG_PATH)) return sanitizeConfig(DEFAULT_CONFIG);
     const parsed = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+    if (parsed && !parsed.skin && fs.existsSync(CUSTOM_GIF_PATH)) {
+      parsed.skin = 'custom';
+    }
     return sanitizeConfig(parsed, DEFAULT_CONFIG);
   } catch {
     return sanitizeConfig(DEFAULT_CONFIG);
@@ -98,21 +103,42 @@ function loadConfig() {
 
 function saveConfigPatch(patch) {
   const latest = loadConfig();
-  const saved = sanitizeConfig(patch, latest);
+  const merged = { ...patch };
+  if (merged.skin && merged.skin !== 'custom' && merged.skin !== latest.skin) {
+    const skinDef = getBuiltinSkin(merged.skin);
+    merged.skin = skinDef.id;
+    merged.gifName = skinDef.displayName;
+    merged.gifVersion = Math.max(Date.now(), (latest.gifVersion || 0) + 1);
+  }
+  const saved = sanitizeConfig(merged, latest);
   atomicWriteFile(CONFIG_PATH, JSON.stringify(saved, null, 2) + '\n');
   clearTelemetryCache();
   return saved;
 }
 
 function getActiveGifMeta(cfg) {
-  const hasCustom = fs.existsSync(CUSTOM_GIF_PATH);
-  const filePath = hasCustom ? CUSTOM_GIF_PATH : DEFAULT_GIF_PATH;
+  if (cfg.skin === 'custom' && fs.existsSync(CUSTOM_GIF_PATH)) {
+    let size = 0;
+    try { size = fs.statSync(CUSTOM_GIF_PATH).size; } catch {}
+    return {
+      filePath: CUSTOM_GIF_PATH,
+      skin: 'custom',
+      name: sanitizeGifName(cfg.gifName, 'custom.gif'),
+      isCustom: true,
+      version: cfg.gifVersion || 1,
+      size,
+    };
+  }
+  const skinDef = getBuiltinSkin(cfg.skin === 'custom' ? 'gemini' : cfg.skin);
+  const skinPath = path.join(PLUGIN_ROOT, skinDef.file);
+  const filePath = fs.existsSync(skinPath) ? skinPath : DEFAULT_GIF_PATH;
   let size = 0;
   try { size = fs.statSync(filePath).size; } catch {}
   return {
     filePath,
-    name: hasCustom ? sanitizeGifName(cfg.gifName, 'custom.gif') : 'IMG_1430.GIF',
-    isCustom: hasCustom,
+    skin: skinDef.id,
+    name: skinDef.displayName,
+    isCustom: false,
     version: cfg.gifVersion || 1,
     size,
   };
@@ -215,7 +241,9 @@ function createHandler(activeBridgePort) {
         telemetry,
         targetSpeed,
         upstream,
+        skins: BUILTIN_SKINS.map(({ id, label, displayName }) => ({ id, label, displayName })),
         gif: {
+          skin: gifMeta.skin,
           name: gifMeta.name,
           isCustom: gifMeta.isCustom,
           version: gifMeta.version,
@@ -259,7 +287,7 @@ function createHandler(activeBridgePort) {
     if (req.method === 'GET' && pathname === '/api/gif') {
       const cfg = loadConfig();
       const meta = getActiveGifMeta(cfg);
-      const etag = `"tgp-${meta.version}-${meta.size}-${meta.isCustom ? 'c' : 'd'}"`;
+      const etag = `"tgp-${meta.skin}-${meta.version}-${meta.size}-${meta.isCustom ? 'c' : 'd'}"`;
       if (req.headers['if-none-match'] === etag) {
         res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' });
         res.end();
@@ -305,11 +333,11 @@ function createHandler(activeBridgePort) {
         const gifName = sanitizeGifName(parsed.name || 'custom.gif', 'custom.gif');
         atomicWriteFile(CUSTOM_GIF_PATH, buf);
         const nextVersion = Math.max(Date.now(), (cur.gifVersion || 0) + 1);
-        const saved = saveConfigPatch({ gifName, gifVersion: nextVersion });
+        const saved = saveConfigPatch({ skin: 'custom', gifName, gifVersion: nextVersion });
         const meta = getActiveGifMeta(saved);
         sendJson(res, 200, {
           ok: true,
-          gif: { name: meta.name, isCustom: true, version: meta.version, size: meta.size },
+          gif: { skin: 'custom', name: meta.name, isCustom: true, version: meta.version, size: meta.size },
           config: saved,
         });
       } catch (err) {
@@ -326,11 +354,11 @@ function createHandler(activeBridgePort) {
         if (fs.existsSync(CUSTOM_GIF_PATH)) fs.unlinkSync(CUSTOM_GIF_PATH);
         const cur = loadConfig();
         const nextVersion = Math.max(Date.now(), (cur.gifVersion || 0) + 1);
-        const saved = saveConfigPatch({ gifName: 'IMG_1430.GIF', gifVersion: nextVersion });
+        const saved = saveConfigPatch({ skin: 'gemini', gifName: 'IMG_1430.GIF', gifVersion: nextVersion });
         const meta = getActiveGifMeta(saved);
         sendJson(res, 200, {
           ok: true,
-          gif: { name: meta.name, isCustom: false, version: meta.version, size: meta.size },
+          gif: { skin: meta.skin, name: meta.name, isCustom: false, version: meta.version, size: meta.size },
           config: saved,
         });
       } catch (err) {

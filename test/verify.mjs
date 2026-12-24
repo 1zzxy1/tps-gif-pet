@@ -13,6 +13,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
 const {
+  BUILTIN_SKINS,
   DEFAULT_CONFIG,
   sanitizeConfig,
   sanitizePokeText,
@@ -70,12 +71,18 @@ async function waitHealth(port, timeoutMs = 5000) {
 // 1. Manifests
 const pluginJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin.json'), 'utf8'));
 assert.equal(pluginJson.name, 'tps-gif-pet');
-assert.equal(pluginJson.version, '2.0.0');
+assert.equal(pluginJson.version, '2.1.0');
 for (const k of Object.keys(pluginJson)) {
   assert.ok(ALLOWED_PLUGIN_KEYS.has(k), `Unexpected plugin.json field: ${k}`);
 }
 assert.ok(fs.existsSync(path.join(ROOT, pluginJson.logo)));
-assert.ok(fs.existsSync(path.join(ROOT, 'assets', 'default.gif')));
+assert.equal(BUILTIN_SKINS.length, 5);
+for (const sk of BUILTIN_SKINS) {
+  const fp = path.join(ROOT, sk.file);
+  assert.ok(fs.existsSync(fp), `skin file missing: ${sk.file}`);
+  const sig = fs.readFileSync(fp).subarray(0, 6).toString('ascii');
+  assert.ok(sig === 'GIF87a' || sig === 'GIF89a', `invalid GIF header for ${sk.id}: ${sig}`);
+}
 
 const sidecarJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'sidecars', 'tps-gif', 'sidecar.json'), 'utf8'));
 assert.equal(sidecarJson.has_web_ui, true);
@@ -99,11 +106,12 @@ const uiHtml = fs.readFileSync(path.join(ROOT, 'sidecars', 'tps-gif', 'ui.html')
 const scriptMatch = uiHtml.match(/<script>([\s\S]*?)<\/script>/);
 assert.ok(scriptMatch);
 new vm.Script(scriptMatch[1], { filename: 'ui.html' });
-assert.ok(uiHtml.includes('dotBuiltin') && uiHtml.includes('previewBubble') && uiHtml.includes('pokeText'));
+assert.ok(uiHtml.includes('dotBuiltin') && uiHtml.includes('previewBubble') && uiHtml.includes('pokeText') && uiHtml.includes('skinBar'));
 console.log('[PASS] syntax checks passed (all 7 JS/CJS/MJS files + ui.html)');
 
 // 3. Shared speed_core & helper unit tests
 assert.equal(DEFAULT_CONFIG.source, 'builtin');
+assert.equal(DEFAULT_CONFIG.skin, 'gemini');
 assert.equal(DEFAULT_CONFIG.gapPx, 0);
 assert.equal(DEFAULT_CONFIG.idleMode, 'min');
 assert.equal(DEFAULT_CONFIG.pokeText, '干嘛。。。');
@@ -288,6 +296,7 @@ if (fs.existsSync(realAsar)) {
   assert.equal(nodes.get('tps-gif-pet-stage').style.left, '900px');
   assert.ok(preloadSrc.includes('autoFlipLeft') && preloadSrc.includes('getEffectiveFlipX') && preloadSrc.includes('computeGifPadding'));
   assert.ok(preloadSrc.includes('maxViewportSize') && !preloadSrc.includes('Math.min(desiredSize, 76)'), 'must not silently shrink widget to 76px in narrow panes');
+  assert.ok(preloadSrc.includes('tgp-skin') && preloadSrc.includes('deepseek') && preloadSrc.includes('all4'), 'widget missing skin switcher');
   assert.ok(ipcCalls.includes('tps-gif:get-state'), 'preload did not call Electron IPC');
   assert.ok(ipcCalls.includes('tps-gif:get-gif'), 'preload did not fetch GIF over Electron IPC');
   sandbox.__tpsGifPetCleanup();
@@ -351,9 +360,24 @@ try {
     body: JSON.stringify({ name: 'custom_v2.gif', dataBase64: `data:image/gif;base64,${fakeGif.toString('base64')}` }),
   })).json();
   assert.equal(okUp.gif.isCustom, true);
+  assert.equal(okUp.gif.skin, 'custom');
+
+  // Switch through all 5 built-in skins and verify exact bytes served
+  for (const sk of BUILTIN_SKINS) {
+    const sw = await (await fetch(`http://127.0.0.1:${port}/api/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ skin: sk.id }),
+    })).json();
+    assert.equal(sw.config.skin, sk.id);
+    const gotSkin = Buffer.from(await (await fetch(`http://127.0.0.1:${port}/api/gif`)).arrayBuffer());
+    assert.ok(gotSkin.equals(fs.readFileSync(path.join(ROOT, sk.file))), `served GIF mismatch for skin ${sk.id}`);
+  }
+
   const reset = await (await fetch(`http://127.0.0.1:${port}/api/reset-gif`, { method: 'POST' })).json();
   assert.equal(reset.gif.isCustom, false);
-  console.log('[PASS] Sidecar config, GIF upload/reset, and builtin ping verified');
+  assert.equal(reset.gif.skin, 'gemini');
+  console.log('[PASS] Sidecar config, all 5 built-in skins, GIF upload/reset, and builtin ping verified');
 } finally {
   child.kill('SIGTERM');
   await new Promise((r) => setTimeout(r, 200));
