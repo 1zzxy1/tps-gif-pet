@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>TPS 变速 GIF 控制台</title>
+<style>
+  :root {
+    --bg: #f6f5fb;
+    --card: #ffffff;
+    --text: #1f1b2e;
+    --muted: #6b6388;
+    --border: rgba(124, 92, 224, 0.18);
+    --accent: #7c3aed;
+    --accent2: #db2777;
+    --soft: rgba(124, 58, 237, 0.09);
+    --ok: #10b981;
+    --warn: #f59e0b;
+    --off: #9ca3af;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #13111c;
+      --card: #1d192b;
+      --text: #f3f0ff;
+      --muted: #a69ec4;
+      --border: rgba(167, 139, 250, 0.22);
+      --accent: #a78bfa;
+      --accent2: #f472b6;
+      --soft: rgba(167, 139, 250, 0.12);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 14px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 13px 14px;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; }
+  .brand h1 { margin: 0; font-size: 15px; font-weight: 700; }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    background: var(--soft);
+    color: var(--accent);
+  }
+  .pill.working { background: rgba(236, 72, 153, 0.14); color: var(--accent2); }
+  .pill.sim { background: rgba(245, 158, 11, 0.16); color: #d97706; }
+  .stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 196px;
+    border-radius: 12px;
+    background:
+      linear-gradient(45deg, rgba(124, 58, 237, 0.05) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(124, 58, 237, 0.05) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(124, 58, 237, 0.05) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(124, 58, 237, 0.05) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    margin-top: 10px;
+    position: relative;
+  }
+  #previewCanvas { display: block; max-width: 100%; cursor: pointer; transform-origin: center center; will-change: transform; }
+  .preview-bubble {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    max-width: 240px;
+    padding: 6px 12px;
+    border-radius: 13px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    background: var(--card);
+    border: 1.5px solid var(--accent);
+    box-shadow: 0 8px 20px rgba(124, 58, 237, 0.22);
+    white-space: pre-wrap;
+    word-break: break-word;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(-50%) translateY(6px) scale(0.78);
+    transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.22, 1.35, 0.36, 1);
+  }
+  .preview-bubble.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+  textarea {
+    width: 100%;
+    min-height: 68px;
+    resize: vertical;
+    padding: 7px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .metric {
+    background: var(--soft);
+    border-radius: 10px;
+    padding: 8px 10px;
+    text-align: center;
+  }
+  .metric .k { font-size: 11px; color: var(--muted); }
+  .metric .v { font-size: 18px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .up-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 9px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    margin-right: 4px;
+    background: var(--off);
+    vertical-align: middle;
+  }
+  .dot.on { background: var(--ok); }
+  .sec-title { font-size: 12.5px; font-weight: 700; margin: 0 0 9px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field { margin-bottom: 9px; }
+  .field:last-child { margin-bottom: 0; }
+  .lbl { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
+  .lbl strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+  select {
+    width: 100%;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+  }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button {
+    border: 1px solid var(--border);
+    background: var(--soft);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  button.primary {
+    background: linear-gradient(135deg, #7c3aed, #db2777);
+    color: #fff;
+    border-color: transparent;
+  }
+  .drop {
+    margin-top: 8px;
+    border: 1.5px dashed var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    text-align: center;
+    color: var(--muted);
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .drop.dragover { border-color: var(--accent); background: var(--soft); color: var(--text); }
+  svg.curve { width: 100%; height: 132px; display: block; border-radius: 10px; background: var(--soft); }
+  .toast {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    color: #fff;
+    background: rgba(31, 27, 46, 0.92);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+  .meta-line { font-size: 11px; color: var(--muted); margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="head">
+      <div class="brand">
+        <h1>TPS 变速 GIF 挂件</h1>
+      </div>
+      <span class="pill" id="statusPill">空闲</span>
+    </div>
+    <div class="stage">
+      <div class="preview-bubble" id="previewBubble">干嘛。。。</div>
+      <canvas id="previewCanvas" width="180" height="180" title="待机时连续点击试试！"></canvas>
+    </div>
+    <div class="metrics">
+      <div class="metric"><div class="k">实时 TPS</div><div class="v" id="valTps">0.0</div></div>
+      <div class="metric"><div class="k">目标倍率</div><div class="v" id="valSpeed">0.50×</div></div>
+      <div class="metric"><div class="k">数据来源</div><div class="v" id="valSrc" style="font-size:13px;line-height:24px;">—</div></div>
+    </div>
+    <div class="up-row">
+      <span><i class="dot" id="dotBuiltin"></i>内置 LS <span id="portBuiltin"></span></span>
+      <span><i class="dot" id="dotNeko"></i>neko-cockpit <span id="portNeko"></span></span>
+      <span><i class="dot" id="dotPulse"></i>gemini-pulse <span id="portPulse"></span></span>
+      <span id="gifInfo">IMG_1430.GIF</span>
+    </div>
+    <div class="meta-line" id="convMeta">当前对话：等待同步…</div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">实时速度曲线 & 模拟测速</div>
+    <svg class="curve" id="curveSvg" viewBox="0 0 360 120" preserveAspectRatio="none"></svg>
+    <div class="field" style="margin-top:9px;">
+      <div class="lbl">
+        <span><input type="checkbox" id="simEnabled" /> 启用模拟 TPS 预览</span>
+        <strong id="simVal">140 tok/s</strong>
+      </div>
+      <input type="range" id="simTps" min="0" max="400" step="5" value="140" />
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">对话窗口吸附与外观</div>
+    <div class="toggle-row">
+      <label><input type="checkbox" id="enabled" checked /> 显示挂件（取消则折叠为迷你胶囊）</label>
+    </div>
+    <div class="toggle-row">
+      <label><input type="checkbox" id="showBadge" checked /> 显示速度角标</label>
+      <label><input type="checkbox" id="autoFlipLeft" checked /> 左侧自动镜像</label>
+      <label><input type="checkbox" id="flipX" /> 额外镜像</label>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <div class="lbl"><span>吸附位置</span></div>
+        <select id="side">
+          <option value="right">对话输入框右侧</option>
+          <option value="left">对话输入框左侧</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="lbl"><span>空闲行为</span></div>
+        <select id="idleMode">
+          <option value="min">最低速度播放（默认）</option>
+          <option value="slow">自定义慢速</option>
+          <option value="pause">暂停在当前帧</option>
+          <option value="normal">原速 1×</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <div class="lbl"><span>尺寸</span><strong id="sizePxV">116px</strong></div>
+        <input type="range" id="sizePx" min="56" max="260" step="2" value="116" />
+      </div>
+      <div class="field">
+        <div class="lbl"><span>与输入框间距</span><strong id="gapPxV">0px</strong></div>
+        <input type="range" id="gapPx" min="-40" max="120" step="2" value="0" />
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <div class="lbl"><span>垂直偏移</span><strong id="offsetYPxV">0px</strong></div>
+        <input type="range" id="offsetYPx" min="-200" max="400" step="2" value="0" />
+      </div>
+      <div class="field">
+        <div class="lbl"><span>透明度</span><strong id="opacityV">100%</strong></div>
+        <input type="range" id="opacity" min="0.25" max="1.0" step="0.05" value="1.0" />
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">TPS 映射参数与数据源</div>
+    <div class="grid2">
+      <div class="field">
+        <div class="lbl"><span>曲线类型</span></div>
+        <select id="curve">
+          <option value="sqrt">平方根（低速响应快）</option>
+          <option value="linear">线性</option>
+          <option value="log">对数（中低速更明显）</option>
+          <option value="quad">平方（高速爆发感）</option>
+        </select>
+      </div>
+      <div class="field">
+        <div class="lbl"><span>TPS 来源</span></div>
+        <select id="source">
+          <option value="builtin">内置独立测速（推荐·零依赖）</option>
+          <option value="auto">自动（内置优先，回退其他插件）</option>
+          <option value="neko">仅 neko-cockpit（可选）</option>
+          <option value="pulse">仅 gemini-pulse（可选）</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <div class="lbl"><span>监听范围</span></div>
+      <select id="scope">
+        <option value="auto">自动（当前优先，否则跟随工作中对话）</option>
+        <option value="active">仅当前活跃对话</option>
+        <option value="any-working">任意正在工作的对话</option>
+      </select>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <div class="lbl"><span>最低倍率</span><strong id="minSpeedV">0.50×</strong></div>
+        <input type="range" id="minSpeed" min="0.1" max="2.0" step="0.05" value="0.5" />
+      </div>
+      <div class="field">
+        <div class="lbl"><span>最高倍率</span><strong id="maxSpeedV">4.50×</strong></div>
+        <input type="range" id="maxSpeed" min="1.0" max="8.0" step="0.1" value="4.5" />
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <div class="lbl"><span>起始 TPS</span><strong id="tpsFloorV">15</strong></div>
+        <input type="range" id="tpsFloor" min="0" max="200" step="5" value="15" />
+      </div>
+      <div class="field">
+        <div class="lbl"><span>满速 TPS</span><strong id="tpsCeilingV">260</strong></div>
+        <input type="range" id="tpsCeiling" min="40" max="1000" step="10" value="260" />
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="field">
+        <div class="lbl"><span>自定义慢速倍率</span><strong id="idleSpeedV">0.25×</strong></div>
+        <input type="range" id="idleSpeed" min="0" max="1.5" step="0.05" value="0.25" />
+      </div>
+      <div class="field">
+        <div class="lbl"><span>变速平滑度</span><strong id="smoothingV">0.18</strong></div>
+        <input type="range" id="smoothing" min="0.05" max="0.6" step="0.01" value="0.18" />
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">待机彩蛋 & 自定义台词</div>
+    <div class="toggle-row">
+      <label><input type="checkbox" id="pokeSpinEnabled" checked /> 待机连续点击时加速旋转</label>
+    </div>
+    <div class="field">
+      <div class="lbl"><span>弹出对话框台词（每行一条，连击依次切换；留空恢复默认）</span></div>
+      <textarea id="pokeText" placeholder="干嘛。。。"></textarea>
+    </div>
+    <div class="btn-row">
+      <button class="primary" id="btnSavePoke">保存台词</button>
+      <button id="btnDemoPoke">试戳一下预览</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">GIF 素材管理</div>
+    <div class="btn-row">
+      <button class="primary" id="btnUpload">选择 GIF 文件…</button>
+      <button id="btnReset">恢复默认 IMG_1430.GIF</button>
+    </div>
+    <div class="drop" id="dropZone">拖拽 GIF 到此处即可实时更换（最大 12 MiB）</div>
+    <input type="file" id="gifInput" accept="image/gif,.gif" hidden />
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('previewCanvas');
+  const ctx = canvas.getContext('2d');
+
+  let cfg = {
+    enabled: true,
+    side: 'right',
+    gapPx: 0,
+    offsetYPx: 0,
+    sizePx: 116,
+    idleMode: 'min',
+    idleSpeed: 0.25,
+    minSpeed: 0.5,
+    maxSpeed: 4.5,
+    tpsFloor: 15,
+    tpsCeiling: 260,
+    curve: 'sqrt',
+    source: 'builtin',
+    scope: 'auto',
+    showBadge: true,
+    flipX: false,
+    autoFlipLeft: true,
+    opacity: 1.0,
+    smoothing: 0.18,
+    pokeText: '干嘛。。。',
+    pokeSpinEnabled: true,
+    gifName: 'IMG_1430.GIF',
+    gifVersion: 1,
+  };
+  let telemetry = { ok: false, source: 'offline', tokPerSec: 0, isWorking: false, modelLabel: '', title: '' };
+  let simEnabled = false;
+  let simTps = 140;
+  let targetSpeed = 0.5;
+  let currentSpeed = 0.5;
+  let cycleMs = 0;
+  let lastFrameIdx = -1;
+  let lastRafTs = 0;
+  let decodedGif = null;
+  let loadedGifVersion = null;
+  let editingTimer = 0;
+  let toastTimer = 0;
+  let bubbleTimer = 0;
+  let pokeCount = 0;
+  let lastPokeAt = 0;
+  let pokeBoost = 0;
+  let spinAngle = 0;
+  let spinVel = 0;
+  let pokeLineIdx = -1;
+
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const round2 = (v) => Math.round(v * 100) / 100;
+
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  function evalCurve(norm, curve) {
+    const x = clamp(norm, 0, 1);
+    if (curve === 'linear') return x;
+    if (curve === 'log') return Math.log1p(x * 9) / Math.log1p(9);
+    if (curve === 'quad') return x * x;
+    return Math.sqrt(x);
+  }
+
+  function calcSpeed(c, tps, working) {
+    if (!working) {
+      if (c.idleMode === 'pause') return 0;
+      if (c.idleMode === 'normal') return 1;
+      if (c.idleMode === 'slow') return round2(c.idleSpeed);
+      return round2(c.minSpeed);
+    }
+    if (tps <= 0) return round2(c.minSpeed);
+    const norm = clamp((tps - c.tpsFloor) / Math.max(1, c.tpsCeiling - c.tpsFloor), 0, 1);
+    return round2(c.minSpeed + (c.maxSpeed - c.minSpeed) * evalCurve(norm, c.curve));
+  }
+
+  function decodeGifFallback(arrayBuffer) {
+    const bytes = new Uint8Array(arrayBuffer);
+    const u16 = (o) => bytes[o] | (bytes[o + 1] << 8);
+    const palOf = (o, n) => {
+      const p = new Uint8Array(n * 4);
+      for (let i = 0; i < n; i++) {
+        p[i * 4] = bytes[o + i * 3] || 0;
+        p[i * 4 + 1] = bytes[o + i * 3 + 1] || 0;
+        p[i * 4 + 2] = bytes[o + i * 3 + 2] || 0;
+        p[i * 4 + 3] = 255;
+      }
+      return p;
+    };
+    const w = u16(6), h = u16(8);
+    const gFlag = (bytes[10] & 0x80) !== 0;
+    const gCnt = gFlag ? (1 << ((bytes[10] & 7) + 1)) : 0;
+    let pos = 13;
+    const gct = gFlag ? palOf(pos, gCnt) : null;
+    pos += gCnt * 3;
+    const lzw = (minCs, data) => {
+      const clr = 1 << minCs, eoi = clr + 1;
+      let cs = minCs + 1, mask = (1 << cs) - 1, nxt = eoi + 1;
+      const pre = new Int32Array(4096), suf = new Uint8Array(4096), stk = new Uint8Array(4096);
+      for (let i = 0; i < clr; i++) suf[i] = i;
+      let bp = 0, out = [], prev = -1, fc = 0;
+      const next = () => {
+        if (bp + cs > data.length * 8) return -1;
+        let val = 0, sh = 0, rem = cs;
+        while (rem > 0) {
+          const bi = bp >> 3, bo = bp & 7, tk = Math.min(rem, 8 - bo);
+          val |= ((data[bi] >> bo) & ((1 << tk) - 1)) << sh;
+          bp += tk; sh += tk; rem -= tk;
+        }
+        return val & mask;
+      };
+      while (true) {
+        const c = next();
+        if (c < 0 || c === eoi) break;
+        if (c === clr) { cs = minCs + 1; mask = (1 << cs) - 1; nxt = eoi + 1; prev = -1; continue; }
+        let sp = 0, cur = c;
+        if (cur >= nxt) { if (prev === -1) break; stk[sp++] = fc; cur = prev; }
+        while (cur >= clr && sp < 4096) { stk[sp++] = suf[cur]; cur = pre[cur]; }
+        fc = suf[cur]; stk[sp++] = fc;
+        for (let i = sp - 1; i >= 0; i--) out.push(stk[i]);
+        if (prev !== -1 && nxt < 4096) {
+          pre[nxt] = prev; suf[nxt] = fc; nxt += 1;
+          if (nxt === (1 << cs) && cs < 12) { cs += 1; mask = (1 << cs) - 1; }
+        }
+        prev = c;
+      }
+      return out;
+    };
+    const cc = document.createElement('canvas');
+    cc.width = w; cc.height = h;
+    const cx = cc.getContext('2d', { willReadFrequently: true });
+    let gce = { disposal: 0, trans: false, ti: 0, delayMs: 70 };
+    const frames = [];
+    while (pos < bytes.length) {
+      const b = bytes[pos++];
+      if (b === 0x3B) break;
+      if (b === 0x21) {
+        const lbl = bytes[pos++];
+        if (lbl === 0xF9 && bytes[pos] === 4) {
+          pos += 1;
+          const pk = bytes[pos++];
+          const d = u16(pos); pos += 2;
+          const ti = bytes[pos++]; pos += 1;
+          gce = { disposal: (pk >> 2) & 7, trans: (pk & 1) !== 0, ti, delayMs: Math.max(20, d > 0 ? d * 10 : 70) };
+        } else {
+          while (pos < bytes.length) { const sz = bytes[pos++]; if (sz === 0) break; pos += sz; }
+        }
+      } else if (b === 0x2C) {
+        const fx = u16(pos), fy = u16(pos + 2), fw = u16(pos + 4), fh = u16(pos + 6), fp = bytes[pos + 8];
+        pos += 9;
+        const lFlag = (fp & 0x80) !== 0, interl = (fp & 0x40) !== 0;
+        const lCnt = lFlag ? (1 << ((fp & 7) + 1)) : 0;
+        const pal = lFlag ? palOf(pos, lCnt) : gct;
+        pos += lCnt * 3;
+        const minCs = bytes[pos++];
+        const parts = []; let tot = 0;
+        while (pos < bytes.length) { const sz = bytes[pos++]; if (!sz) break; parts.push(bytes.subarray(pos, pos + sz)); tot += sz; pos += sz; }
+        const raw = new Uint8Array(tot); let wp = 0;
+        for (const p of parts) { raw.set(p, wp); wp += p.length; }
+        const idx = lzw(minCs, raw);
+        const bak = gce.disposal === 3 ? cx.getImageData(0, 0, w, h) : null;
+        if (fw > 0 && fh > 0 && pal) {
+          const im = cx.getImageData(fx, fy, fw, fh); const px = im.data; let si = 0;
+          const row = (y) => {
+            if (y >= fh) { si += fw; return; }
+            for (let x = 0; x < fw; x++) {
+              const ci = idx[si++];
+              if (ci === undefined || (gce.trans && ci === gce.ti)) continue;
+              const di = (y * fw + x) * 4;
+              px[di] = pal[ci * 4]; px[di + 1] = pal[ci * 4 + 1]; px[di + 2] = pal[ci * 4 + 2]; px[di + 3] = 255;
+            }
+          };
+          if (!interl) { for (let y = 0; y < fh; y++) row(y); }
+          else {
+            const st = [0, 4, 2, 1], sp = [8, 8, 4, 2];
+            for (let p = 0; p < 4; p++) for (let y = st[p]; y < fh; y += sp[p]) row(y);
+          }
+          cx.putImageData(im, fx, fy);
+        }
+        const fc = document.createElement('canvas'); fc.width = w; fc.height = h;
+        fc.getContext('2d').drawImage(cc, 0, 0);
+        frames.push({ canvas: fc, delayMs: gce.delayMs });
+        if (gce.disposal === 2) cx.clearRect(fx, fy, fw, fh);
+        else if (gce.disposal === 3 && bak) cx.putImageData(bak, 0, 0);
+        gce = { disposal: 0, trans: false, ti: 0, delayMs: 70 };
+      }
+    }
+    return { width: w, height: h, frames, totalMs: frames.reduce((a, f) => a + f.delayMs, 0) };
+  }
+
+  async function decodeGif(buf) {
+    if (typeof window.ImageDecoder === 'function') {
+      let dec = null;
+      try {
+        dec = new window.ImageDecoder({ data: buf.slice(0), type: 'image/gif' });
+        await dec.tracks.ready;
+        const cnt = Math.max(1, dec.tracks.selectedTrack?.frameCount || 1);
+        const frames = [];
+        let w = 1, h = 1;
+        for (let i = 0; i < cnt; i++) {
+          const r = await dec.decode({ frameIndex: i });
+          const vf = r.image;
+          w = vf.displayWidth || vf.codedWidth || w;
+          h = vf.displayHeight || vf.codedHeight || h;
+          const fc = document.createElement('canvas'); fc.width = w; fc.height = h;
+          fc.getContext('2d').drawImage(vf, 0, 0, w, h);
+          const dur = Number(vf.duration) || 70000;
+          vf.close();
+          frames.push({ canvas: fc, delayMs: Math.max(20, Math.round(dur / 1000)) });
+        }
+        dec.close();
+        return { width: w, height: h, frames, totalMs: frames.reduce((a, f) => a + f.delayMs, 0) };
+      } catch (_) {
+        if (dec) try { dec.close(); } catch (_) {}
+      }
+    }
+    return decodeGifFallback(buf);
+  }
+
+  async function loadGif(version) {
+    try {
+      const res = await fetch('/api/gif?v=' + encodeURIComponent(String(version || 1)));
+      if (!res.ok) return;
+      const buf = await res.arrayBuffer();
+      decodedGif = await decodeGif(buf);
+      loadedGifVersion = version || 1;
+      lastFrameIdx = -1;
+      cycleMs = 0;
+    } catch (_) {}
+  }
+
+  function drawFrame(force) {
+    if (!decodedGif || decodedGif.frames.length === 0) return;
+    const total = decodedGif.totalMs || 1;
+    let t = ((cycleMs % total) + total) % total;
+    let idx = 0;
+    for (let i = 0; i < decodedGif.frames.length; i++) {
+      t -= decodedGif.frames[i].delayMs;
+      if (t < 0) { idx = i; break; }
+    }
+    if (!force && idx === lastFrameIdx) return;
+    const size = 180;
+    ctx.clearRect(0, 0, size, size);
+    const scale = Math.min(size / decodedGif.width, size / decodedGif.height);
+    const dw = decodedGif.width * scale, dh = decodedGif.height * scale;
+    ctx.save();
+    const effectiveFlip = Boolean(cfg.flipX) !== Boolean(cfg.autoFlipLeft && cfg.side === 'left');
+    if (effectiveFlip) { ctx.translate(size, 0); ctx.scale(-1, 1); }
+    ctx.drawImage(decodedGif.frames[idx].canvas, (size - dw) / 2, size - dh, dw, dh);
+    ctx.restore();
+    lastFrameIdx = idx;
+  }
+
+  function tick(now) {
+    if (!lastRafTs) lastRafTs = now;
+    const dt = Math.min(80, Math.max(0, now - lastRafTs));
+    lastRafTs = now;
+    const sincePoke = Date.now() - lastPokeAt;
+    if (sincePoke > 1300 && (pokeBoost > 0 || spinVel > 0)) {
+      pokeBoost = pokeBoost * Math.pow(0.18, dt / 1000);
+      if (pokeBoost < 0.05) { pokeBoost = 0; pokeCount = 0; }
+      spinVel = spinVel * Math.pow(0.22, dt / 1000);
+      if (spinVel < 8) spinVel = 0;
+    }
+    if (spinVel > 0.1) {
+      spinAngle = (spinAngle + (spinVel * dt) / 1000) % 360;
+      canvas.style.transform = 'rotate(' + spinAngle.toFixed(1) + 'deg)';
+    } else if (spinAngle !== 0) {
+      const rem = spinAngle > 180 ? spinAngle - 360 : spinAngle;
+      const nextRem = rem * (1 - Math.min(1, dt * 0.012));
+      if (Math.abs(nextRem) < 0.6) { spinAngle = 0; canvas.style.transform = ''; }
+      else { spinAngle = (nextRem + 360) % 360; canvas.style.transform = 'rotate(' + spinAngle.toFixed(1) + 'deg)'; }
+    }
+    const effTarget = Math.min(10, targetSpeed + pokeBoost);
+    currentSpeed += (effTarget - currentSpeed) * cfg.smoothing;
+    if (effTarget === 0 && Math.abs(currentSpeed) < 0.015) currentSpeed = 0;
+    if (decodedGif) {
+      if (currentSpeed > 0.001) {
+        cycleMs = (cycleMs + dt * currentSpeed) % (decodedGif.totalMs || 1);
+        drawFrame(false);
+      } else if (lastFrameIdx < 0) {
+        drawFrame(true);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function triggerPreviewPoke(forceDemo) {
+    const now = Date.now();
+    pokeCount = forceDemo ? Math.max(2, pokeCount + 1) : ((now - lastPokeAt <= 1500) ? pokeCount + 1 : 1);
+    lastPokeAt = now;
+    if (pokeCount < 2) return;
+    pokeBoost = Math.min(7.5, 1.8 + (pokeCount - 2) * 1.35);
+    if (cfg.pokeSpinEnabled) spinVel = Math.min(1080, 240 + (pokeCount - 2) * 190);
+    const lines = String(cfg.pokeText || '干嘛。。。').split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    const list = lines.length > 0 ? lines : ['干嘛。。。'];
+    pokeLineIdx = (pokeLineIdx + 1) % list.length;
+    const b = $('previewBubble');
+    b.textContent = list[pokeLineIdx];
+    b.classList.add('show');
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(() => b.classList.remove('show'), 2600);
+  }
+
+  function renderCurveSvg(activeTps, activeSpeed) {
+    const svg = $('curveSvg');
+    const W = 360, H = 120, padL = 32, padR = 12, padT = 12, padB = 22;
+    const maxX = Math.max(cfg.tpsCeiling * 1.15, 320);
+    const maxY = Math.max(cfg.maxSpeed * 1.1, 2);
+    const sx = (t) => padL + (clamp(t, 0, maxX) / maxX) * (W - padL - padR);
+    const sy = (s) => H - padB - (clamp(s, 0, maxY) / maxY) * (H - padT - padB);
+
+    let d = '';
+    for (let i = 0; i <= 60; i++) {
+      const t = (i / 60) * maxX;
+      const s = calcSpeed(cfg, t, true);
+      d += (i === 0 ? 'M' : 'L') + sx(t).toFixed(1) + ',' + sy(s).toFixed(1);
+    }
+    const dotX = sx(activeTps).toFixed(1);
+    const dotY = sy(activeSpeed).toFixed(1);
+    svg.innerHTML = `
+      <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="currentColor" stroke-opacity="0.2" />
+      <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="currentColor" stroke-opacity="0.2" />
+      <text x="${padL - 4}" y="${sy(cfg.maxSpeed) + 3}" font-size="9" text-anchor="end" fill="currentColor" opacity="0.6">${cfg.maxSpeed}×</text>
+      <text x="${padL - 4}" y="${sy(cfg.minSpeed) + 3}" font-size="9" text-anchor="end" fill="currentColor" opacity="0.6">${cfg.minSpeed}×</text>
+      <text x="${sx(cfg.tpsFloor)}" y="${H - 6}" font-size="9" text-anchor="middle" fill="currentColor" opacity="0.6">${cfg.tpsFloor}</text>
+      <text x="${sx(cfg.tpsCeiling)}" y="${H - 6}" font-size="9" text-anchor="middle" fill="currentColor" opacity="0.6">${cfg.tpsCeiling}</text>
+      <text x="${W - padR}" y="${H - 6}" font-size="9" text-anchor="end" fill="currentColor" opacity="0.45">TPS</text>
+      <path d="${d}" fill="none" stroke="url(#tgpGrad)" stroke-width="2.6" stroke-linecap="round" />
+      <defs>
+        <linearGradient id="tgpGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#7c3aed" />
+          <stop offset="100%" stop-color="#ec4899" />
+        </linearGradient>
+      </defs>
+      <circle cx="${dotX}" cy="${dotY}" r="5.5" fill="#ec4899" stroke="#fff" stroke-width="2" />
+    `;
+  }
+
+  function syncFormFromConfig() {
+    $('enabled').checked = cfg.enabled;
+    $('showBadge').checked = cfg.showBadge;
+    $('autoFlipLeft').checked = Boolean(cfg.autoFlipLeft);
+    $('flipX').checked = cfg.flipX;
+    $('side').value = cfg.side;
+    $('idleMode').value = cfg.idleMode;
+    $('curve').value = cfg.curve;
+    $('source').value = cfg.source;
+    $('scope').value = cfg.scope;
+    $('sizePx').value = cfg.sizePx; $('sizePxV').textContent = cfg.sizePx + 'px';
+    $('gapPx').value = cfg.gapPx; $('gapPxV').textContent = cfg.gapPx + 'px';
+    $('offsetYPx').value = cfg.offsetYPx; $('offsetYPxV').textContent = cfg.offsetYPx + 'px';
+    $('opacity').value = cfg.opacity; $('opacityV').textContent = Math.round(cfg.opacity * 100) + '%';
+    $('minSpeed').value = cfg.minSpeed; $('minSpeedV').textContent = Number(cfg.minSpeed).toFixed(2) + '×';
+    $('maxSpeed').value = cfg.maxSpeed; $('maxSpeedV').textContent = Number(cfg.maxSpeed).toFixed(2) + '×';
+    $('tpsFloor').value = cfg.tpsFloor; $('tpsFloorV').textContent = cfg.tpsFloor;
+    $('tpsCeiling').value = cfg.tpsCeiling; $('tpsCeilingV').textContent = cfg.tpsCeiling;
+    $('idleSpeed').value = cfg.idleSpeed; $('idleSpeedV').textContent = Number(cfg.idleSpeed).toFixed(2) + '×';
+    $('smoothing').value = cfg.smoothing; $('smoothingV').textContent = Number(cfg.smoothing).toFixed(2);
+    $('pokeSpinEnabled').checked = Boolean(cfg.pokeSpinEnabled);
+    if (document.activeElement !== $('pokeText')) {
+      $('pokeText').value = cfg.pokeText || '干嘛。。。';
+    }
+  }
+
+  function updateReadout(upstream) {
+    const effTps = simEnabled ? simTps : (telemetry.tokPerSec || 0);
+    const working = simEnabled ? true : Boolean(telemetry.isWorking);
+    targetSpeed = calcSpeed(cfg, effTps, working);
+    $('valTps').textContent = effTps.toFixed(1);
+    $('valSpeed').textContent = targetSpeed.toFixed(2) + '×';
+    $('valSrc').textContent = simEnabled ? '模拟预览' : (telemetry.source || 'offline');
+
+    const pill = $('statusPill');
+    pill.className = 'pill';
+    if (simEnabled) { pill.textContent = '模拟预览'; pill.classList.add('sim'); }
+    else if (working) { pill.textContent = '工作中 · 加速中'; pill.classList.add('working'); }
+    else if (cfg.idleMode === 'pause') { pill.textContent = '空闲 · 已暂停'; }
+    else if (cfg.idleMode === 'normal') { pill.textContent = '空闲 · 原速'; }
+    else { pill.textContent = '空闲 · 最低速'; }
+
+    if (upstream) {
+      $('dotBuiltin').className = 'dot' + (upstream.builtin?.reachable ? ' on' : '');
+      $('portBuiltin').textContent = upstream.builtin?.port ? `:${upstream.builtin.port}` : '';
+      $('dotNeko').className = 'dot' + (upstream.neko?.reachable ? ' on' : '');
+      $('portNeko').textContent = upstream.neko?.port ? `:${upstream.neko.port}` : '';
+      $('dotPulse').className = 'dot' + (upstream.pulse?.reachable ? ' on' : '');
+      $('portPulse').textContent = upstream.pulse?.port ? `:${upstream.pulse.port}` : '';
+    }
+    $('convMeta').textContent = telemetry.title
+      ? `当前对话：${telemetry.title}${telemetry.modelLabel ? ' · ' + telemetry.modelLabel : ''}`
+      : '当前对话：等待同步…';
+
+    renderCurveSvg(effTps, targetSpeed);
+  }
+
+  async function patchConfig(patch) {
+    cfg = { ...cfg, ...patch };
+    drawFrame(true);
+    updateReadout();
+    clearTimeout(editingTimer);
+    editingTimer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(patch),
+        });
+        const data = await res.json();
+        if (data && data.config) {
+          cfg = data.config;
+          syncFormFromConfig();
+          updateReadout();
+        }
+      } catch (_) {}
+    }, 60);
+  }
+
+  function bindControls() {
+    $('simEnabled').addEventListener('change', (e) => { simEnabled = e.target.checked; updateReadout(); });
+    $('simTps').addEventListener('input', (e) => {
+      simTps = Number(e.target.value);
+      $('simVal').textContent = simTps + ' tok/s';
+      if (!simEnabled) { simEnabled = true; $('simEnabled').checked = true; }
+      updateReadout();
+    });
+    ['enabled', 'showBadge', 'autoFlipLeft', 'flipX', 'pokeSpinEnabled'].forEach((k) => {
+      $(k).addEventListener('change', (e) => patchConfig({ [k]: e.target.checked }));
+    });
+    $('btnSavePoke').addEventListener('click', () => {
+      const txt = $('pokeText').value;
+      patchConfig({ pokeText: txt });
+      showToast('已保存台词');
+    });
+    $('btnDemoPoke').addEventListener('click', () => {
+      cfg.pokeText = $('pokeText').value.trim() || '干嘛。。。';
+      triggerPreviewPoke(true);
+    });
+    canvas.addEventListener('click', () => triggerPreviewPoke(false));
+    ['side', 'idleMode', 'curve', 'source', 'scope'].forEach((k) => {
+      $(k).addEventListener('change', (e) => patchConfig({ [k]: e.target.value }));
+    });
+    const rangeMap = {
+      sizePx: (v) => v + 'px',
+      gapPx: (v) => v + 'px',
+      offsetYPx: (v) => v + 'px',
+      opacity: (v) => Math.round(v * 100) + '%',
+      minSpeed: (v) => Number(v).toFixed(2) + '×',
+      maxSpeed: (v) => Number(v).toFixed(2) + '×',
+      tpsFloor: (v) => String(v),
+      tpsCeiling: (v) => String(v),
+      idleSpeed: (v) => Number(v).toFixed(2) + '×',
+      smoothing: (v) => Number(v).toFixed(2),
+    };
+    Object.entries(rangeMap).forEach(([k, fmt]) => {
+      $(k).addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        $(k + 'V').textContent = fmt(val);
+        patchConfig({ [k]: val });
+      });
+    });
+
+    const uploadFile = (file) => {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          const res = await fetch('/api/gif', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: file.name, dataBase64: String(reader.result || '') }),
+          });
+          const data = await res.json();
+          if (data && data.ok && data.gif) {
+            cfg.gifName = data.gif.name;
+            cfg.gifVersion = data.gif.version;
+            $('gifInfo').textContent = data.gif.name;
+            await loadGif(data.gif.version);
+            showToast('已更换 GIF：' + data.gif.name);
+          } else {
+            showToast('上传失败：' + (data.error || '请确认文件为有效 GIF'));
+          }
+        } catch (err) {
+          showToast('上传失败：' + err.message);
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+
+    $('btnUpload').addEventListener('click', () => $('gifInput').click());
+    $('gifInput').addEventListener('change', (e) => uploadFile(e.target.files?.[0]));
+    const drop = $('dropZone');
+    drop.addEventListener('click', () => $('gifInput').click());
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragover'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('dragover');
+      uploadFile(e.dataTransfer?.files?.[0]);
+    });
+    $('btnReset').addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/reset-gif', { method: 'POST' });
+        const data = await res.json();
+        if (data && data.ok && data.gif) {
+          cfg.gifName = data.gif.name;
+          cfg.gifVersion = data.gif.version;
+          $('gifInfo').textContent = data.gif.name;
+          await loadGif(data.gif.version);
+          showToast('已恢复默认 IMG_1430.GIF');
+        }
+      } catch (err) {
+        showToast('恢复失败：' + err.message);
+      }
+    });
+  }
+
+  async function poll() {
+    try {
+      const res = await fetch('/api/state');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !data.ok) return;
+      if (data.config && !editingTimer) {
+        cfg = data.config;
+        syncFormFromConfig();
+      }
+      if (data.telemetry) telemetry = data.telemetry;
+      if (data.gif) {
+        $('gifInfo').textContent = data.gif.name + (data.gif.isCustom ? '（自定义）' : '（默认）');
+        if (data.gif.version !== loadedGifVersion) await loadGif(data.gif.version);
+      }
+      updateReadout(data.upstream);
+    } catch (_) {}
+  }
+
+  bindControls();
+  syncFormFromConfig();
+  updateReadout();
+  void poll();
+  setInterval(poll, 700);
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

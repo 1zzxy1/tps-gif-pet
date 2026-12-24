@@ -1,0 +1,11 @@
+node_modules/
+*.log
+*.tmp
+*.bak
+*.staged
+app.asar*
+.DS_Store
+Thumbs.db
+config.json
+custom.gif
+__pycache__/
