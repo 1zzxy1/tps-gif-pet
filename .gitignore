@@ -9,3 +9,4 @@ Thumbs.db
 config.json
 custom.gif
 __pycache__/
+macos/*.app/

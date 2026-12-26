@@ -22,7 +22,8 @@
 - **玩法与彩蛋**
   - 空闲默认按**最低速度播放**（`idleMode: "min"`，`0.5×`），工作时按 `sqrt` / `linear` / `log` / `quad` 曲线随 `tok/s` 平滑加速；
   - **待机连续点击 2 次及以上**会叠加播放加速并加速旋转，弹出漫画气泡对话框（默认 **`干嘛。。。`**），停手后自动减速回正；
-  - 支持在设置面板与 Sidecar 控制台中**内置 5 套皮肤一键切换（Gemini 猫娘 / DeepSeek 鲸鱼娘 / GPT 龙娘 / GLM 狐娘 / 四人同步）**、**自定义气泡台词（每行一条，连击轮换）**、开关旋转、上传自定义 GIF（最大 12 MiB）并一键恢复默认。
+  - 支持在设置面板与 Sidecar 控制台中**内置 5 套皮肤一键切换（Gemini 猫娘 / DeepSeek 鲸鱼娘 / GPT 龙娘 / GLM 狐娘 / 四人同步）**、**自定义气泡台词（每行一条，连击轮换）**、开关旋转、上传自定义 GIF（最大 12 MiB）并一键恢复默认；
+  - **macOS 配套独立悬浮窗 & 待机音频律动（`macos/`）**：免修改 `Antigravity.app`（不破坏 macOS 签名与 `ElectronAsarIntegrity`），原生透明置顶悬浮窗直连 Sidecar，并支持在 AI 闲置待机时通过 macOS 14.2+ Core Audio Process Tap 监听系统音频输出——一般音乐随节奏平滑变速、高燃/Hardcore 音乐触发整只高速旋转（AI 开始输出时自动切回 `tok/s`）。
 
 ## 环境要求
 
@@ -53,6 +54,15 @@ node setup.cjs --uninstall --remove-files
 
 > 提示：Antigravity 客户端更新覆盖 `app.asar` 后，重新运行一次 `双击安装挂件补丁.bat` 即可恢复。
 
+### macOS 安装（免改 `app.asar` + 待机音乐律动）
+
+```bash
+chmod +x macos/install.sh
+./macos/install.sh
+```
+
+详细说明与权限指引见 [`macos/README.md`](macos/README.md)。
+
 ## 自测
 
 ```powershell
@@ -82,6 +92,13 @@ tps-gif-pet/
 │   ├── sidecar.json            # Sidecar AUX_PANE 配置
 │   ├── server.mjs              # Sidecar HTTP 服务
 │   └── ui.html                 # 实时预览与控制面板
+├── macos/
+│   ├── README.md               # macOS 独立悬浮窗与待机音频律动说明
+│   ├── install.sh              # macOS 一键部署 Sidecar + 编译启动脚本
+│   ├── build.sh                # 原生 Swift 悬浮窗打包脚本
+│   ├── main.swift              # AppKit 透明置顶悬浮窗与菜单栏控制
+│   ├── AudioReactive.swift     # Core Audio Process Tap 待机音乐律动分析
+│   └── widget.html             # 独立悬浮窗渲染页面
 └── test/verify.mjs             # 自动化校验脚本
 ```
 
