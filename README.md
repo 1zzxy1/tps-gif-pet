@@ -56,6 +56,11 @@ node setup.cjs --uninstall --remove-files
 
 ### macOS 安装（免改 `app.asar` + 待机音乐律动）
 
+<p align="center">
+  <img src="macos/preview.gif" alt="随音频转动尾巴，但速度过快转起来的极其猫" width="320" /><br/>
+  <sub>随音频转动尾巴，但速度过快转起来的极其猫.gif</sub>
+</p>
+
 ```bash
 chmod +x macos/install.sh
 ./macos/install.sh
@@ -94,6 +99,7 @@ tps-gif-pet/
 │   └── ui.html                 # 实时预览与控制面板
 ├── macos/
 │   ├── README.md               # macOS 独立悬浮窗与待机音频律动说明
+│   ├── preview.gif             # macOS 悬浮窗待机音频律动预览图
 │   ├── install.sh              # macOS 一键部署 Sidecar + 编译启动脚本
 │   ├── build.sh                # 原生 Swift 悬浮窗打包脚本
 │   ├── main.swift              # AppKit 透明置顶悬浮窗与菜单栏控制

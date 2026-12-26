@@ -1,5 +1,10 @@
 # macOS 独立透明悬浮窗 & 待机音频律动 (`macos/`)
 
+<p align="center">
+  <img src="preview.gif" alt="随音频转动尾巴，但速度过快转起来的极其猫" width="320" /><br/>
+  <sub>随音频转动尾巴，但速度过快转起来的极其猫.gif</sub>
+</p>
+
 在 macOS 上，`/Applications/Antigravity.app` 默认开启了 `ElectronAsarIntegrity`（SHA-256 校验）与 Apple Hardened Runtime 公证签名，直接修补 `app.asar` 会破坏签名并导致客户端无法启动。
 
 本目录提供一个**零外部依赖、不改动 `Antigravity.app`** 的 macOS 原生配套方案：
