@@ -1,13 +1,13 @@
+<p align="center">
+  <img src="macos/preview.gif" alt="随音频转动尾巴，但速度过快转起来的极其猫" width="320" /><br/>
+  <sub>随音频转动尾巴，但速度过快转起来的极其猫.gif</sub>
+</p>
+
 # TPS 变速 GIF 挂件 — macOS 独立悬浮窗 & 待机音频律动版
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
 
 基于 [KurekouYuki/tps-gif-pet](https://github.com/KurekouYuki/tps-gif-pet) 的 macOS 增强 Fork。原版的核心功能（TPS 采集、5 套内置皮肤、自定义 GIF / 台词、Sidecar 控制台及 Windows `app.asar` 补丁安装）请直接参阅 [原仓库 README](https://github.com/KurekouYuki/tps-gif-pet#readme)。
-
-<p align="center">
-  <img src="macos/preview.gif" alt="随音频转动尾巴，但速度过快转起来的极其猫" width="320" /><br/>
-  <sub>随音频转动尾巴，但速度过快转起来的极其猫.gif</sub>
-</p>
 
 ## 本 Fork 新增特性（`macos/`）
 
